@@ -203,6 +203,8 @@ async fn file(
         let facts = Meta::of(version).ok().map(|meta| facts::of(&meta));
         json!({
             "id": version.id,
+            // A table has no map to say what it is.
+            "kind": version.kind,
             "name": version.original_name,
             "size": readable_size(version.size_bytes.unsigned_abs()),
             // Rasters have none, nor do files from before tables were kept.
@@ -507,7 +509,12 @@ async fn latest(dataset: &Dataset) -> laravel::Result<Option<Value>> {
     // The row stays when an import fails, so it tells that from a failed conversion.
     let is_import = ZenodoImport::find(version.id).await?.is_some();
 
-    let columns = version.columns_to_choose().filter(|_| version.status == Status::Failed);
+    // Also of a table that is ready, whose columns may be places after all. Not of a withdrawn one, because choosing
+    // would serve the file again.
+    let is_table = version.kind == Kind::Table && version.status == Status::Ready && version.withdrawn_at.is_none();
+    let columns = version
+        .columns_to_choose()
+        .filter(|_| is_table || version.status == Status::Failed);
 
     Ok(Some(json!({
             "id": version.id,

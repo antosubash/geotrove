@@ -26,4 +26,10 @@ export interface VectorFacts {
     }[];
 }
 
-export type Facts = RasterFacts | VectorFacts;
+/** Rows without places. */
+export interface TableFacts {
+    layer_count: number;
+    layers: Pick<VectorFacts['layers'][number], 'name' | 'rows' | 'column_count' | 'columns'>[];
+}
+
+export type Facts = RasterFacts | VectorFacts | TableFacts;

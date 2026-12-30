@@ -16,9 +16,9 @@
             {% endif %}
         {% else %}
             {% if of_collection %}
-                {{ __("“:file” in the collection “:title” could not be turned into a map.", file=file, title=title) }}
+                {{ __("“:file” in the collection “:title” could not be converted.", file=file, title=title) }}
             {% else %}
-                {{ __("“:file” in the dataset “:title” could not be turned into a map.", file=file, title=title) }}
+                {{ __("“:file” in the dataset “:title” could not be converted.", file=file, title=title) }}
             {% endif %}
         {% endif %}
     </p>

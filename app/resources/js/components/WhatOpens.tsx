@@ -36,6 +36,8 @@ export interface OpenVersion {
     withdrawn: boolean;
     /** It is not known what is in the file. */
     unread: boolean;
+    /** Others also get a map of it. */
+    has_map: boolean;
     layers: { name: string; columns: string[] }[];
     /** Of a NetCDF file, also those that no map shows. */
     variables: string[];
@@ -55,13 +57,19 @@ const headings: Record<Props['to'], string> = {
 
 /** Everything that others get once the dataset is open to them. */
 export default function WhatOpens({ versions, to }: Props) {
+    const hasMap = versions.some((version) => version.has_map);
+
     return (
         <div className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
             <Heading level={2}>{t(headings[to])}</Heading>
             <Text>
                 {to === 'them'
-                    ? t('And your name and the map.')
-                    : t('The title, the description and all other details, your name, and the map.')}
+                    ? hasMap
+                        ? t('And your name and the map.')
+                        : t('And your name.')
+                    : hasMap
+                      ? t('The title, the description and all other details, your name, and the map.')
+                      : t('The title, the description and all other details, and your name.')}
             </Text>
             {versions.map((version) => (
                 <VersionThatOpens

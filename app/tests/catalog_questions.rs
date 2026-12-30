@@ -101,7 +101,7 @@ async fn a_question_becomes_filters_of_the_ordinary_catalog(app: Application) ->
     let today = laravel::now().date();
     assert_eq!(
         sent,
-        json!({ "question": QUESTION, "kinds": ["raster", "vector", "images"], "today": today })
+        json!({ "question": QUESTION, "kinds": ["raster", "vector", "images", "table"], "today": today })
     );
 
     Ok(())

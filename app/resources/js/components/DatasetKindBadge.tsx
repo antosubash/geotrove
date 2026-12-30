@@ -2,9 +2,9 @@ import { Badge } from '@/components/ui';
 
 import { msg, t } from '@/lib/i18n';
 
-export type DatasetKind = 'raster' | 'vector' | 'images';
+export type DatasetKind = 'raster' | 'vector' | 'images' | 'table';
 
-const META: Record<DatasetKind, { label: string; color: 'emerald' | 'blue' | 'amber'; darkClass: string }> = {
+const META: Record<DatasetKind, { label: string; color: 'emerald' | 'blue' | 'amber' | 'zinc'; darkClass: string }> = {
     raster: {
         label: msg('Raster'),
         color: 'emerald',
@@ -19,6 +19,11 @@ const META: Record<DatasetKind, { label: string; color: 'emerald' | 'blue' | 'am
         label: msg('Photos'),
         color: 'amber',
         darkClass: 'dark:bg-amber-950/80 dark:text-amber-100',
+    },
+    table: {
+        label: msg('Table'),
+        color: 'zinc',
+        darkClass: 'dark:bg-zinc-800 dark:text-zinc-100',
     },
 };
 
@@ -61,6 +66,22 @@ export function KindIcon({ kind, className = '' }: { kind: DatasetKind; classNam
                 <circle cx="6.5" cy="4.5" r="1.2" fill="currentColor" stroke="none" />
                 <circle cx="12.5" cy="6.5" r="1.2" fill="currentColor" stroke="none" />
                 <circle cx="10.5" cy="12.5" r="1.2" fill="currentColor" stroke="none" />
+            </svg>
+        );
+    }
+
+    if (kind === 'table') {
+        return (
+            <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                className={`shrink-0 ${className}`}
+            >
+                <rect x="2" y="3" width="12" height="10" rx="1.5" />
+                <path d="M2 6.5h12M7 6.5V13" />
             </svg>
         );
     }

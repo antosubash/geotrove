@@ -222,6 +222,10 @@ async fn convert(
     if let Some(chosen) = version.columns_to_choose().and_then(|from| from.chosen) {
         order["coordinates"] = json!(chosen);
     }
+    // A file that our own reader opens may be a table without places.
+    if matches!(extension, "csv" | "parquet") {
+        order["or_table"] = json!(true);
+    }
     let id = version.id;
     let announced = async |needed: i64| {
         db::query!("UPDATE dataset_versions SET convert_bytes = {needed} WHERE id = {id} AND status = 'converting'")
@@ -346,7 +350,7 @@ async fn store(
         Ok(meta) if are_files => meta,
         result => {
             tracing::warn!(version = %version.id, are_files, error = ?result.err(), "the converter gave a result that cannot be used");
-            return Err(refused("This file could not be turned into a map"));
+            return Err(refused("This file could not be converted"));
         }
     };
 
