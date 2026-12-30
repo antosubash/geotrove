@@ -138,11 +138,25 @@ async fn choosing_columns_of_a_ready_table_makes_a_new_version() -> laravel::Res
             original_key: key,
             kind: Kind::Table,
             points_from: json!({"columns": ["code", "people"], "chosen": null}),
+            // An assistant uploaded it, and nobody has released it yet.
+            needs_release: true,
+            released_at: None,
         })
         .await?;
 
         let url = format!("/versions/{}/coordinates", table.id);
         let body = json!({"longitude_column": "code", "latitude_column": "people"});
+        // A file that was withdrawn is not to be served again under another number.
+        update!(table {
+            withdrawn_at: laravel::now(),
+        })
+        .await?;
+        app.post(url.clone())
+            .json(body.clone())
+            .acting_as(&owner)
+            .await
+            .assert_status(409);
+        update!(table { withdrawn_at: None }).await?;
         app.post(url.clone())
             .json(body.clone())
             .acting_as(&owner)
@@ -159,6 +173,8 @@ async fn choosing_columns_of_a_ready_table_makes_a_new_version() -> laravel::Res
             (&new.original_key, &new.original_name, new.size_bytes, new.released_at),
             (&table.original_key, &table.original_name, table.size_bytes, None)
         );
+        // Or it could be released without anyone having looked at what the assistant uploaded.
+        assert!(new.needs_release);
         let before = fresh(&table).await?;
         assert_eq!((before.kind, before.status), (Kind::Table, Status::Ready));
         // The two share one file, which the owner has no more of than before.

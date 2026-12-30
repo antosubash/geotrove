@@ -390,10 +390,11 @@ async fn store(
         Some(extent) => extent.bounds.map(Some),
         None => [None; 4],
     };
-    // The columns of a table may be places after all, under other names.
+    // The columns of a table may be places after all, under other names. They are not one of its facts.
+    let columns = value.as_object_mut().and_then(|facts| facts.remove("columns"));
     let points_from = match &meta {
-        Meta::Table(_) => serde_json::from_value::<Vec<String>>(value["columns"].clone())
-            .ok()
+        Meta::Table(_) => columns
+            .and_then(|columns| serde_json::from_value::<Vec<String>>(columns).ok())
             .filter(|columns| columns.len() >= 2)
             .map(|columns| serde_json::to_value(PointsFrom { columns, chosen: None }))
             .transpose()?,

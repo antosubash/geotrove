@@ -49,7 +49,8 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
             .first()
             .await?;
         let columns = version.columns_to_choose().map(|from| from.columns);
-        let is_table = version.status == Status::Ready && version.kind == Kind::Table;
+        // A withdrawn file is not to be served again under another number.
+        let is_table = version.status == Status::Ready && version.kind == Kind::Table && version.withdrawn_at.is_none();
         let (Some(columns), Some(newest), true) = (
             columns,
             newest.filter(|newest| newest.id == version.id),
@@ -80,6 +81,8 @@ pub async fn store(auth: Auth<User>, Params(id): Params<Uuid>, request: Request)
                 size_bytes: version.size_bytes,
                 checksum: version.checksum,
                 points_from: points_from,
+                // Who has to release the file does not change with what is made from it.
+                needs_release: version.needs_release,
             })
             .await?
             .id

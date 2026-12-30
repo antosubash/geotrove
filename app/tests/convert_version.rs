@@ -287,7 +287,6 @@ async fn a_table_is_stored_without_a_map() -> laravel::Result<()> {
         );
         let mut facts = table_meta();
         facts["tables"] = json!(1);
-        facts["columns"] = json!(["depth", "height"]);
         assert_eq!(version.meta, Some(facts));
         assert_eq!(version.derived_bytes, Some("rows".len() as i64));
         // For the owner to choose from, if these are places after all.

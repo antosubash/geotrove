@@ -185,7 +185,7 @@ fn files() -> Builder {
 fn original_bytes() -> Expr {
     let ready = Status::Ready;
     let unmeasured = db::raw!("status = {ready} and derived_bytes is null").into_expr();
-    // An upload keeps its file under the id of its own version.
+    // An upload or import keeps its file as `originals/{its version}/source.…`.
     let of_another = db::raw!(
         "original_key like 'originals/%/%' and original_key not like 'originals/' || dataset_versions.id || '/%'"
     )
