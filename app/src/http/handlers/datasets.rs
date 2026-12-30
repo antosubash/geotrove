@@ -11,6 +11,7 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
+use crate::http::handlers::catalog::{card, shown_for};
 use crate::http::handlers::dataset_page;
 use crate::models::{AccessLog, Dataset, DatasetKind, DatasetVersion, Favourite, Status, User};
 use crate::policies::{DatasetPolicy, Through, Visitor};
@@ -101,17 +102,26 @@ pub async fn index(user: Authenticated<User>, auth: Auth<User>) -> laravel::Resu
 
 async fn listed_datasets(datasets: &[Dataset], visitor: &Visitor, user_id: u64) -> laravel::Result<Vec<Value>> {
     let mut states = states(datasets, visitor).await?;
+    let shown = shown_for(visitor, datasets).await?;
+    let ids: Vec<_> = datasets.iter().map(|dataset| dataset.id).collect();
+    let public: HashSet<_> = Dataset::query()
+        .filter(Dataset::id.is_in(ids))
+        .filter(Dataset::visible_to(&Visitor::in_browser(None)))
+        .get()
+        .await?
+        .into_iter()
+        .map(|dataset| dataset.id)
+        .collect();
 
     Ok(datasets
         .iter()
         .map(|dataset| {
-            json!({
-                "id": dataset.id,
-                "title": dataset.title,
-                "owner": dataset.owner.name,
-                "is_owner": dataset.owner_id == user_id,
-                "state": states.remove(&dataset.id),
-            })
+            // The lists hold only what the visitor may open.
+            let mut listed = card(dataset, &shown, true);
+            listed["is_owner"] = json!(dataset.owner_id == user_id);
+            listed["is_public"] = json!(public.contains(&dataset.id));
+            listed["state"] = json!(states.remove(&dataset.id));
+            listed
         })
         .collect())
 }
